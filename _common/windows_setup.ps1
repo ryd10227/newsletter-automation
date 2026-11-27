@@ -143,7 +143,11 @@ function Invoke-PhotoshopAutomation {
     }
   } catch {
     $PhotoshopError = "FAILED`r`n" + $_.Exception.Message
-    Set-Content -LiteralPath $PhotoshopLog -Value $PhotoshopError -Encoding UTF8
+    if (Test-Path -LiteralPath $PhotoshopLog -PathType Leaf) {
+      Add-Content -LiteralPath $PhotoshopLog -Value ("`r`nLauncher error:`r`n" + $_.Exception.Message) -Encoding UTF8
+    } else {
+      Set-Content -LiteralPath $PhotoshopLog -Value $PhotoshopError -Encoding UTF8
+    }
     Write-Host "Photoshop automation failed: $PhotoshopLog" -ForegroundColor Yellow
 
     $PhotoshopExecutable = Find-PhotoshopExecutable
