@@ -245,7 +245,8 @@ function Get-Sections {
       if ((Get-CleanText (Get-RowValue $Rows $RowNo 1)) -eq "연번") { $Header = $RowNo; break }
     }
     if ($Header -eq 0) { throw "Could not find the serial-number header in section $($Label.Section)." }
-    $Sections[$Label.Section] = @($Header + 1, $End)
+    # Group the addition: PowerShell evaluates the comma operator before '+'.
+    $Sections[$Label.Section] = @(($Header + 1), $End)
   }
   foreach ($Required in @("business", "banner", "academy")) {
     if (-not $Sections.ContainsKey($Required)) { throw "Required section not found in the final worksheet: $Required" }
