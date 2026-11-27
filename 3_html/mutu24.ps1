@@ -40,7 +40,7 @@ function Set-AttrValue {
   param([string]$Tag, [string]$Name, [string]$Value)
   $Pattern = "\b$([regex]::Escape($Name))\s*=\s*([`"'])(.*?)\1"
   $Replacement = $Name + '="' + (ConvertTo-HtmlText $Value) + '"'
-  $Regex = New-Object Text.RegularExpressions.Regex($Pattern, [Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline)
+  $Regex = New-Object Text.RegularExpressions.Regex($Pattern, ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline))
   if ($Regex.IsMatch($Tag)) {
     return $Regex.Replace($Tag, [Text.RegularExpressions.MatchEvaluator]{ param($m) $Replacement }, 1)
   }
@@ -325,10 +325,10 @@ function Find-Container {
   param([string]$Html, [string]$ClassName, [int]$Start = 0)
   $EscapedClass = [regex]::Escape($ClassName)
   $Pattern = "<div\b(?=[^>]*\bclass\s*=\s*([`"'])[^`"']*\b$EscapedClass\b[^`"']*\1)[^>]*>"
-  $OpenRegex = New-Object Text.RegularExpressions.Regex($Pattern, [Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline)
+  $OpenRegex = New-Object Text.RegularExpressions.Regex($Pattern, ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline))
   $Open = $OpenRegex.Match($Html, $Start)
   if (-not $Open.Success) { throw "HTML class '$ClassName' container not found." }
-  $TagRegex = New-Object Text.RegularExpressions.Regex("<div\b[^>]*>|</div\s*>", [Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline)
+  $TagRegex = New-Object Text.RegularExpressions.Regex("<div\b[^>]*>|</div\s*>", ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline))
   $Depth = 1
   foreach ($Tag in $TagRegex.Matches($Html, $Open.Index + $Open.Length)) {
     if ($Tag.Value.ToLowerInvariant().StartsWith("</div")) {
@@ -349,7 +349,7 @@ function Set-NamedAnchor {
   param([string]$Html, [string]$ClassName, [string]$Href, [string]$ImageAlt)
   $EscapedClass = [regex]::Escape($ClassName)
   $Pattern = "<a\b(?=[^>]*\bclass\s*=\s*([`"'])[^`"']*\b$EscapedClass\b[^`"']*\1)[^>]*>.*?</a\s*>"
-  $Regex = New-Object Text.RegularExpressions.Regex($Pattern, [Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline)
+  $Regex = New-Object Text.RegularExpressions.Regex($Pattern, ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline))
   $Match = $Regex.Match($Html)
   if (-not $Match.Success) { throw "HTML anchor class '$ClassName' not found." }
   $Anchor = $Match.Value
@@ -365,7 +365,7 @@ function Set-NamedAnchor {
 
 function Set-HeaderDate {
   param([string]$Html, [DateTime]$Date)
-  $Regex = New-Object Text.RegularExpressions.Regex('(<div\s+class="lt">\s*<h1>kotra 뉴스레터</h1>\s*<p>).*?(</p>)', [Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline)
+  $Regex = New-Object Text.RegularExpressions.Regex('(<div\s+class="lt">\s*<h1>kotra 뉴스레터</h1>\s*<p>).*?(</p>)', ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline))
   if (-not $Regex.IsMatch($Html)) { throw "Newsletter header date not found in the template." }
   $Text = "$($Date.Year)년 $($Date.Month)월 $($Date.Day)일"
   return $Regex.Replace($Html, [Text.RegularExpressions.MatchEvaluator]{ param($m) $m.Groups[1].Value + $Text + $m.Groups[2].Value }, 1)

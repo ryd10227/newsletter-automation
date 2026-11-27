@@ -36,7 +36,7 @@ function Get-ManagedKey {
 function Set-Href {
   param([string]$Tag, [string]$Url)
   $Pattern = "\s+href\s*=\s*([`"']).*?\1"
-  $Regex = New-Object Text.RegularExpressions.Regex($Pattern, [Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline)
+  $Regex = New-Object Text.RegularExpressions.Regex($Pattern, ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline))
   if ($Url) {
     $Escaped = [Net.WebUtility]::HtmlEncode($Url)
     $Attribute = ' href="' + $Escaped + '"'
@@ -139,7 +139,7 @@ try {
     $Counts.preserved++
     return $Tag
   }
-  $AreaRegex = New-Object Text.RegularExpressions.Regex("<area\b[^>]*>", [Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline)
+  $AreaRegex = New-Object Text.RegularExpressions.Regex("<area\b[^>]*>", ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline))
   $Result = $AreaRegex.Replace($Source, $AreaEvaluator)
   if (-not $BestEffort -and $Counts.unsubscribe -ne 1) { throw 'Expected exactly one area with alt="수신거부".' }
   if ($BestEffort -and $Counts.unsubscribe -ne 1) { $Warnings.Add('Could not find exactly one area with alt="수신거부".') }
@@ -155,14 +155,14 @@ try {
     $Tag = $Match.Value
     $SrcPattern = "\bsrc\s*=\s*([`"']).*?\1"
     $Attr = 'src="' + $ImageName + '"'
-    $SrcRegex = New-Object Text.RegularExpressions.Regex($SrcPattern, [Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline)
+    $SrcRegex = New-Object Text.RegularExpressions.Regex($SrcPattern, ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline))
     if ($SrcRegex.IsMatch($Tag)) {
       return $SrcRegex.Replace($Tag, [Text.RegularExpressions.MatchEvaluator]{ param($m) $Attr }, 1)
     }
     return $Tag.Substring(0, $Tag.Length - 1) + " $Attr>"
   }
   $MainImagePattern = "<img\b(?=[^>]*\busemap\s*=\s*([`"'])#Map\1)[^>]*>"
-  $MainImageRegex = New-Object Text.RegularExpressions.Regex($MainImagePattern, [Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline)
+  $MainImageRegex = New-Object Text.RegularExpressions.Regex($MainImagePattern, ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline))
   $Result = $MainImageRegex.Replace($Result, $ImageEvaluator)
   if ($ImageState.Count -ne 1) {
     $Message = 'Expected exactly one main image using usemap="#Map".'
