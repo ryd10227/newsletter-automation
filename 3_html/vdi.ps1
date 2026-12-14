@@ -121,27 +121,34 @@ try {
     $Warnings.Add("Could not read CSV; existing links were kept: $($_.Exception.Message)")
   }
 
-  $Counts = @{ business = 0; academy = 0; banner = 0; preserved = 0; unsubscribe = 0 }
+  $Counts = @{ business = 0; academy = 0; banner = 0; preserved = 0; removed = 0; unsubscribe = 0 }
   $AreaEvaluator = [Text.RegularExpressions.MatchEvaluator]{
     param($Match)
-    $Tag = $Match.Value
+    $LeadingWs = $Match.Groups[1].Value
+    $Tag = $Match.Groups[2].Value
     $Alt = Get-AttrValue $Tag "alt"
     if ($Alt -eq "수신거부") {
       $Counts.unsubscribe++
-      return Set-Href $Tag $UnsubscribeUrl
+      return $LeadingWs + (Set-Href $Tag $UnsubscribeUrl)
     }
     $Key = Get-ManagedKey $Alt
-    if (-not $Key) { return $Tag }
-    if ($Key -eq "banner|2") { $Counts.preserved++; return $Tag }
+    if (-not $Key) { return $Match.Value }
+    if ($Key -eq "banner|2") { $Counts.preserved++; return $Match.Value }
     if ($Links.ContainsKey($Key)) {
       $Section = $Key.Split("|")[0]
       $Counts[$Section]++
-      return Set-Href $Tag $Links[$Key]
+      return $LeadingWs + (Set-Href $Tag $Links[$Key])
+    }
+    # 사업안내(business) 슬롯이 CSV에 없는 경우 해당 <area> 태그 줄 자체를 삭제
+    if ($Key.StartsWith("business|")) {
+      $Counts.removed++
+      return ""
     }
     $Counts.preserved++
-    return $Tag
+    return $Match.Value
   }
-  $AreaRegex = New-Object Text.RegularExpressions.Regex("<area\b[^>]*>", ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline))
+  # 태그 앞의 들여쓰기 공백까지 함께 매칭하여 삭제 시 빈 줄이 남지 않도록 처리
+  $AreaRegex = New-Object Text.RegularExpressions.Regex("([ \t\r\n]*)(<area\b[^>]*>)", ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline))
   $Result = $AreaRegex.Replace($Source, $AreaEvaluator)
   if (-not $BestEffort -and $Counts.unsubscribe -ne 1) { throw 'Expected exactly one area with alt="수신거부".' }
   if ($BestEffort -and $Counts.unsubscribe -ne 1) { $Warnings.Add('Could not find exactly one area with alt="수신거부".') }
@@ -182,7 +189,7 @@ try {
   if ($Parent) { [IO.Directory]::CreateDirectory($Parent) | Out-Null }
   [IO.File]::WriteAllText($Output, $Result, (New-Object Text.UTF8Encoding($true)))
   Write-Host "VDI HTML: $Output"
-  Write-Host ("Links: business {0}, academy {1}, banner {2}; preserved {3}; unsubscribe {4}" -f $Counts.business, $Counts.academy, $Counts.banner, $Counts.preserved, $Counts.unsubscribe)
+  Write-Host ("Links: business {0}, academy {1}, banner {2}; preserved {3}; removed {4}; unsubscribe {5}" -f $Counts.business, $Counts.academy, $Counts.banner, $Counts.preserved, $Counts.removed, $Counts.unsubscribe)
   foreach ($Warning in $Warnings) { Write-Warning $Warning }
   if ($Warnings.Count -gt 0) { exit 2 }
   exit 0
