@@ -1,7 +1,6 @@
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory = $true)][string]$OutputDir,
-  [string]$SearchRoot = $env:USERPROFILE
+  [Parameter(Mandatory = $true)][string]$OutputDir
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,25 +24,25 @@ function Assert-FilesExist {
   }
 }
 
-function Copy-ThumbnailFromPc {
+function Find-ThumbnailInResources {
   param(
-    [string]$SearchRoot,
-    [string]$Issue8,
-    [string]$DestinationPath
+    [string]$ResourcesDir,
+    [string]$Issue8
   )
-  if (Test-Path -LiteralPath $DestinationPath -PathType Leaf) { return }
+  if (-not (Test-Path -LiteralPath $ResourcesDir -PathType Container)) {
+    throw "_resources 폴더를 찾을 수 없습니다.`n확인 경로: $ResourcesDir"
+  }
 
-  $found = Get-ChildItem -LiteralPath $SearchRoot -File -Recurse -ErrorAction SilentlyContinue |
+  $found = Get-ChildItem -LiteralPath $ResourcesDir -File -Recurse -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -match "^${Issue8}\s*카톡소식썸네일\.png$" } |
     Select-Object -First 1
 
   if (-not $found) {
-    $expectedName = Split-Path $DestinationPath -Leaf
-    throw "PC 전체에서 '$expectedName' (또는 공백 포함 파일)을 찾지 못했습니다. 파일 이름에 날짜($Issue8)가 정확히 들어있는지 확인해 주세요."
+    throw "_resources 폴더에서 '${Issue8}카톡소식썸네일.png' (또는 공백 포함 파일)을 찾지 못했습니다.`n확인 경로: $ResourcesDir"
   }
 
-  Copy-Item -LiteralPath $found.FullName -Destination $DestinationPath -Force
-  Write-Host "[완료] 카톡 소식 썸네일을 찾아 복사했습니다: $($found.FullName)" -ForegroundColor Green
+  Write-Host "[확인] _resources 폴더에서 카톡 소식 썸네일을 찾았습니다: $($found.FullName)" -ForegroundColor Green
+  return $found.FullName
 }
 
 function New-TransferZip {
@@ -86,14 +85,16 @@ try {
   }
   $null = [DateTime]::ParseExact($issue8, "yyyyMMdd", [Globalization.CultureInfo]::InvariantCulture)
 
-  # 로컬 경로 및 원본 파일명 정의
+  # 기준 경로 정의 (create.ps1 위치의 상위 폴더 -> _resources)
+  $automationRoot    = Split-Path $PSScriptRoot -Parent
+  $resourcesDir      = Join-Path $automationRoot "_resources"
   $imagesDir         = Join-Path $resolvedOutput "images"
   $inputDir          = Join-Path $issue8Dir "input"
-  $thumbFileName     = "${issue8}카톡소식썸네일.png"
-  $destThumbPath     = Join-Path $resolvedOutput $thumbFileName
+
+  # 원본 파일명
   $kakaoTemplateName = "★카카오톡 뉴스레터 메인 이미지 템플릿.png"
 
-  # ZIP 내부에서 사용될 폴더/파일명 정의
+  # ZIP 내부에서 사용될 폴더/파일명
   $zipImagesFolder       = "관리자페이지에 업로드할 이미지"
   $zipThumbEntryName     = "카카오톡 소식 썸네일.png"
   $zipTemplateEntryName  = "카카오톡 와이드 리스트형 메시지의 메인 이미지.png"
@@ -104,8 +105,8 @@ try {
   )
   $htmlFiles = @("vdi_${issue8}.html", "mutu24_${issue8}.html")
 
-  # 1. 썸네일 검색 및 복사 (PC에서는 '${Issue8}카톡소식썸네일.png' 형태로 검색)
-  Copy-ThumbnailFromPc -SearchRoot $SearchRoot -Issue8 $issue8 -DestinationPath $destThumbPath
+  # 1. _resources 폴더에서 썸네일 경로 탐색 (복사 없이 경로만 반환)
+  $sourceThumbPath = Find-ThumbnailInResources -ResourcesDir $resourcesDir -Issue8 $issue8
 
   # 2. 폴더별 필수 파일 일괄 검증
   Assert-FilesExist -BaseDir $inputDir       -FileNames @($kakaoTemplateName) -LocationLabel "input 폴더"
@@ -120,7 +121,7 @@ try {
     foreach ($html in $htmlFiles) {
       @{ Source = (Join-Path $resolvedOutput $html); EntryName = $html }
     }
-    @{ Source = $destThumbPath;                           EntryName = $zipThumbEntryName }
+    @{ Source = $sourceThumbPath;                         EntryName = $zipThumbEntryName }
     @{ Source = (Join-Path $inputDir $kakaoTemplateName); EntryName = $zipTemplateEntryName }
   )
 
