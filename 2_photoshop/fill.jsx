@@ -14,6 +14,8 @@
     var autoConfig = typeof NEWSLETTER_AUTOMATION_CONFIG !== "undefined" ? NEWSLETTER_AUTOMATION_CONFIG : null;
     var automationError = null;
     var oldDisplayDialogs = app.displayDialogs;
+    var oldImagePreviews = null;
+    var oldCompatibility = null;
     if (autoConfig) {
         app.displayDialogs = DialogModes.NO;
     }
@@ -365,15 +367,12 @@
         }
     }
 
-    function exportDocumentForWeb(document, outputFile) {
-        var options = new ExportOptionsSaveForWeb();
-        options.format = SaveDocumentType.PNG;
-        options.PNG8 = false;
-        options.transparency = false;
+    function exportNewsletterPNG(document, outputFile) {
+        app.activeDocument = document;
+        var options = new PNGSaveOptions();
         options.interlaced = false;
-        options.includeProfile = false;
-        options.optimized = true;
-        document.exportDocument(outputFile, ExportType.SAVEFORWEB, options);
+        // Save a PNG copy directly, without Save for Web's preview generation.
+        document.saveAs(outputFile, options, true, Extension.LOWERCASE);
     }
 
     function exportRequiredPNGs(document, bannerRoot, outputFolder, warnings) {
@@ -668,16 +667,28 @@
     }
 
     function pasteImage(targetDocument, imageFile) {
-        var source = app.open(imageFile);
-        source.selection.selectAll();
-        source.selection.copy(true);
-        source.close(SaveOptions.DONOTSAVECHANGES);
-        app.activeDocument = targetDocument;
+        var source = null;
+        try {
+            source = app.open(imageFile);
+            source.selection.selectAll();
+            // A PNG opens as one layer; it does not need Copy Merged.
+            source.selection.copy(source.layers.length > 1);
+        } finally {
+            try {
+                if (source) {
+                    source.close(SaveOptions.DONOTSAVECHANGES);
+                }
+            } finally {
+                // Copy/open/close failures must not leave the banner in front.
+                app.activeDocument = targetDocument;
+            }
+        }
         targetDocument.paste();
         return targetDocument.activeLayer;
     }
 
     function createClippingMask(document, imageLayer, maskLayer) {
+        app.activeDocument = document;
         // 새 이미지를 실제 둥근 마스크 바로 위에 둡니다.
         imageLayer.move(maskLayer, ElementPlacement.PLACEBEFORE);
         document.activeLayer = imageLayer;
@@ -760,6 +771,8 @@
             if (i === 2) {
                 continue;
             }
+            app.activeDocument = document;
+            var previousState = document.activeHistoryState;
             try {
                 if (records[String(i)]) {
                     placeBanner(document, bannerRoot, records[String(i)], csvFolder);
@@ -783,6 +796,14 @@
                 }
             } catch (error) {
                 warnings.push("배너 " + i + "번: " + error.message);
+                try {
+                    app.activeDocument = document;
+                    document.activeHistoryState = previousState;
+                } catch (restoreError) {
+                    warnings.push("배너 " + i + "번 원상 복구: " + restoreError.message);
+                }
+            } finally {
+                app.activeDocument = document;
             }
         }
     }
@@ -872,10 +893,90 @@
         return null;
     }
 
+    // Reacquire by ID before saving: a temporary banner must never become the PSD.
+    function activateNewsletterDocument() {
+        for (var i = 0; i < app.documents.length; i++) {
+            if (app.documents[i].id === newsletterDocumentId) {
+                app.activeDocument = app.documents[i];
+                document = app.activeDocument;
+                if (px(document.width) !== newsletterWidth || px(document.height) !== newsletterHeight) {
+                    throw new Error("뉴스레터 전체 캔버스 크기가 변경되어 저장을 중단했습니다.");
+                }
+                return document;
+            }
+        }
+        throw new Error("작업 중인 전체 뉴스레터 문서를 찾을 수 없습니다.");
+    }
+
+    function saveNewsletterPSD() {
+        psdSaveFailed = true;
+        var newsletter = activateNewsletterDocument();
+        if (normalizedFilePath(outputFile.fsName) === normalizedFilePath(templateFile.fsName)) {
+            throw new Error("결과 PSD는 input 원본과 다른 경로에 저장해야 합니다.");
+        }
+        ensureFolder(outputFile.parent);
+        var suffix = String(new Date().getTime()) + "-" + (++saveSequence);
+        var temporaryFile = new File(outputFile.parent.fsName + "/_newsletter-saving-" + suffix + ".psd");
+        var backupFile = new File(outputFile.parent.fsName + "/_newsletter-previous-" + suffix + ".psd");
+        var options = new PhotoshopSaveOptions();
+        options.layers = true;
+        options.embedColorProfile = true;
+        options.maximizeCompatibility = false;
+        try {
+            newsletter.saveAs(temporaryFile, options, true, Extension.LOWERCASE);
+        } catch (saveError) {
+            // A failed write can leave a large, incomplete temporary file.
+            if (temporaryFile.exists) {
+                temporaryFile.remove();
+            }
+            throw saveError;
+        }
+        if (!temporaryFile.exists) {
+            throw new Error("전체 뉴스레터 PSD가 저장되지 않았습니다: " + temporaryFile.fsName);
+        }
+        // Keep the last good PSD until a complete replacement has been written.
+        var existingFile = new File(outputFile.fsName);
+        var hadPrevious = existingFile.exists;
+        if (hadPrevious && !existingFile.rename(backupFile.name)) {
+            throw new Error("기존 결과 PSD를 교체하지 못했습니다. 새 결과: " + temporaryFile.fsName);
+        }
+        if (!temporaryFile.rename(outputFile.name)) {
+            if (hadPrevious && !backupFile.rename(outputFile.name)) {
+                throw new Error("PSD 교체와 이전 파일 복구에 실패했습니다. 이전 결과: " + backupFile.fsName + "; 새 결과: " + temporaryFile.fsName);
+            }
+            throw new Error("PSD 교체에 실패했습니다. 새 결과: " + temporaryFile.fsName);
+        }
+        hasSavedPSD = true;
+        if (hadPrevious) {
+            backupFile.remove();
+        }
+        psdSaveFailed = false;
+    }
+
     var document = null;
+    var newsletterDocumentId = null;
+    var newsletterWidth = 0;
+    var newsletterHeight = 0;
+    var outputFile = null;
+    var hasSavedPSD = false;
+    var psdSaveFailed = false;
+    var saveSequence = 0;
     var initialGroupTree = "";
     var warnings = [];
     try {
+        // Step 4 reads text/layer records, so it needs no compatibility composite.
+        try {
+            oldImagePreviews = app.preferences.imagePreviews;
+            app.preferences.imagePreviews = SaveBehavior.NEVERSAVE;
+        } catch (previewError) {
+            warnings.push("저장 미리보기 생략 설정: " + previewError.message);
+        }
+        try {
+            oldCompatibility = app.preferences.maximizeCompatibility;
+            app.preferences.maximizeCompatibility = QueryStateType.NEVER;
+        } catch (compatibilityError) {
+            warnings.push("PSD 호환성 합성 이미지 생략 설정: " + compatibilityError.message);
+        }
         var templateFile = autoConfig ? new File(autoConfig.template) : templateFromCurrentContext();
         if (!autoConfig && templateFile) {
             autoConfig = automationConfigFromTemplate(templateFile);
@@ -904,7 +1005,40 @@
             warnings.push("CSV에 데이터 행이 없어 원본 PSD 내용을 유지합니다.");
         }
 
+        var newsletterDate = "";
+        var i;
+        for (i = 0; i < records.length; i++) {
+            if (trim(records[i].newsletter_date)) {
+                newsletterDate = records[i].newsletter_date;
+                break;
+            }
+        }
+        if (autoConfig) {
+            outputFile = new File(autoConfig.output);
+        } else {
+            var outputDateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trim(newsletterDate));
+            var outputDateText = "";
+            if (outputDateMatch) {
+                outputDateText = outputDateMatch[1] + outputDateMatch[2] + outputDateMatch[3];
+            } else {
+                var templateDateMatch = /(20\d{6})/.exec(templateFile.name);
+                if (templateDateMatch) {
+                    outputDateText = templateDateMatch[1];
+                }
+            }
+            if (!outputDateText) {
+                throw new Error("CSV와 원본 PSD 파일명에서 발행일을 찾지 못해 결과 PSD 이름을 만들 수 없습니다.");
+            }
+            outputFile = new File(csvFile.parent.fsName + "/newsletter_" + outputDateText + ".psd");
+        }
+        if (!/\.psd$/i.test(outputFile.name)) {
+            outputFile = new File(outputFile.fsName + ".psd");
+        }
+
         document = openOrReuseDocument(templateFile);
+        newsletterDocumentId = document.id;
+        newsletterWidth = px(document.width);
+        newsletterHeight = px(document.height);
         initialGroupTree = groupTree(document, "", 0);
         var business = recordsBySection(records, "business");
         var academy = recordsBySection(records, "academy");
@@ -948,63 +1082,27 @@
             warnings.push("아카데미 그룹을 찾지 못해 아카데미 입력을 건너뛰었습니다.");
         }
 
-        if (bannerRoot && recordCount(banners) > 0) {
-            updateBanners(document, bannerRoot, banners, csvFile.parent, warnings);
-        } else if (bannerRoot) {
-            warnings.push("배너 CSV 데이터가 없어 원본 배너 레이어를 유지했습니다.");
-        } else {
-            warnings.push("배너 그룹을 찾지 못해 배너 입력을 건너뛰었습니다.");
-        }
-
-        var newsletterDate = "";
-        var i;
-        for (i = 0; i < records.length; i++) {
-            if (trim(records[i].newsletter_date)) {
-                newsletterDate = records[i].newsletter_date;
-                break;
-            }
-        }
         try {
             updateDate(document, newsletterDate);
         } catch (dateError) {
             warnings.push("발행일: " + dateError.message);
         }
 
-        var outputFile;
-        if (autoConfig) {
-            outputFile = new File(autoConfig.output);
+        // Preserve text/date edits before opening any external banner documents.
+        saveNewsletterPSD();
+        if (bannerRoot && recordCount(banners) > 0) {
+            updateBanners(document, bannerRoot, banners, csvFile.parent, warnings);
+            saveNewsletterPSD();
+        } else if (bannerRoot) {
+            warnings.push("배너 CSV 데이터가 없어 원본 배너 레이어를 유지했습니다.");
         } else {
-            var outputDateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trim(newsletterDate));
-            var outputDateText = "";
-            if (outputDateMatch) {
-                outputDateText = outputDateMatch[1] + outputDateMatch[2] + outputDateMatch[3];
-            } else {
-                var templateDateMatch = /(20\d{6})/.exec(templateFile.name);
-                if (templateDateMatch) {
-                    outputDateText = templateDateMatch[1];
-                }
-            }
-            if (!outputDateText) {
-                throw new Error("CSV와 원본 PSD 파일명에서 발행일을 찾지 못해 결과 PSD 이름을 만들 수 없습니다.");
-            }
-            outputFile = new File(csvFile.parent.fsName + "/newsletter_" + outputDateText + ".psd");
+            warnings.push("배너 그룹을 찾지 못해 배너 입력을 건너뛰었습니다.");
         }
-        if (!/\.psd$/i.test(outputFile.name)) {
-            outputFile = new File(outputFile.fsName + ".psd");
-        }
-        if (outputFile.exists && !outputFile.remove()) {
-            throw new Error("기존 결과 PSD를 덮어쓸 수 없습니다: " + outputFile.fsName);
-        }
-        var options = new PhotoshopSaveOptions();
-        options.layers = true;
-        options.embedColorProfile = true;
-        options.maximizeCompatibility = true;
-        document.saveAs(outputFile, options, true, Extension.LOWERCASE);
 
-        // 완성된 뉴스레터 전체 캔버스를 PNG-24 "웹용으로 저장" 방식으로 내보냅니다.
+        // Save the full newsletter as a PNG copy without the web-preview step.
         var pngOutputFolder;
         if (autoConfig) {
-            pngOutputFolder = autoConfig.exportsDir ? new Folder(autoConfig.exportsDir) : outputFile.parent;
+            pngOutputFolder = ensureFolder(autoConfig.exportsDir ? new Folder(autoConfig.exportsDir) : outputFile.parent);
         } else {
             pngOutputFolder = ensureFolder(new Folder(outputFile.parent.fsName + "/images"));
         }
@@ -1016,7 +1114,7 @@
             webPngFile = new File(pngOutputFolder.fsName + "/" + webPngName);
         }
         try {
-            exportDocumentForWeb(document, webPngFile);
+            exportNewsletterPNG(activateNewsletterDocument(), webPngFile);
         } catch (webError) {
             warnings.push("전체 PNG: " + webError.message);
         }
@@ -1045,19 +1143,48 @@
         if (initialGroupTree) {
             message += "\n\nPSD 레이어 그룹 구조:\n" + initialGroupTree;
         }
+        var recoveredPSD = false;
+        if (newsletterDocumentId !== null && outputFile) {
+            try {
+                // Retrying an immediately failed save only consumes more scratch/disk space.
+                if (psdSaveFailed) {
+                    throw error;
+                }
+                saveNewsletterPSD();
+                recoveredPSD = true;
+                message += "\n\n오류 발생 전까지 수정한 전체 뉴스레터 PSD를 저장했습니다: " + outputFile.fsName;
+            } catch (saveError) {
+                message += "\n\n부분 결과 저장 실패: " + saveError.message;
+                if (hasSavedPSD) {
+                    message += "\n마지막으로 저장한 전체 PSD: " + outputFile.fsName;
+                }
+                message += "\n작업 문서는 수동 저장할 수 있도록 닫지 않았습니다.";
+            }
+        }
+        if (warnings.length) {
+            message += "\n\nWarnings:\n- " + warnings.join("\n- ");
+        }
         if (autoConfig) {
-            automationError = message;
-            writeAutomationLog(autoConfig.log, "FAILED\n" + message);
-            if (document) {
+            writeAutomationLog(autoConfig.log, (hasSavedPSD ? "PARTIAL" : "FAILED") + "\n" + message);
+            if (recoveredPSD) {
                 try {
                     document.close(SaveOptions.DONOTSAVECHANGES);
+                    document = null;
                 } catch (closeError) {}
-                document = null;
+            }
+            if (!hasSavedPSD) {
+                automationError = message;
             }
         } else {
             alert(message);
         }
     } finally {
+        if (oldImagePreviews !== null) {
+            try { app.preferences.imagePreviews = oldImagePreviews; } catch (ignorePreviewRestore) {}
+        }
+        if (oldCompatibility !== null) {
+            try { app.preferences.maximizeCompatibility = oldCompatibility; } catch (ignoreCompatibilityRestore) {}
+        }
         app.preferences.rulerUnits = oldRulerUnits;
         app.displayDialogs = oldDisplayDialogs;
     }
