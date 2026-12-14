@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)][string]$Csv,
   [Parameter(Mandatory = $true)][string]$Html,
@@ -8,6 +8,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $UnsubscribeUrl = "https://www.kotra.or.kr/membership/mberEmailRecive.api?type="
+$MainImageUrl = "https://www.kotra.or.kr/module/upload/image/selectImageDetail.do?usrimgId="
+$MainImageComment = "<!-- 외부망에서 관리자 사이트에 이미지를 업로드 한 뒤, 이미지 링크의 맨 뒤 숫자 6자리를 입력하세요. -->"
 $Prefixes = @{ business = "사업안내"; academy = "아카데미"; banner = "홍보배너" }
 $Capacities = @{ business = 8; academy = 4; banner = 3 }
 $Warnings = New-Object System.Collections.Generic.List[string]
@@ -147,21 +149,24 @@ try {
   $HtmlName = [IO.Path]::GetFileName($Html)
   $NameMatch = [regex]::Match($HtmlName, "^newsletter_(20\d{6})\.html$", "IgnoreCase")
   if (-not $NameMatch.Success) { throw "HTML filename must be newsletter_YYYYMMDD.html: $HtmlName" }
-  $ImageName = "images/newsletter_$($NameMatch.Groups[1].Value).png"
+
   $ImageState = @{ Count = 0 }
   $ImageEvaluator = [Text.RegularExpressions.MatchEvaluator]{
     param($Match)
     $ImageState.Count++
-    $Tag = $Match.Value
+    $Indent = $Match.Groups[1].Value
+    $Tag = $Match.Groups[2].Value
     $SrcPattern = "\bsrc\s*=\s*([`"']).*?\1"
-    $Attr = 'src="' + $ImageName + '"'
+    $Attr = 'src="' + $MainImageUrl + '"'
     $SrcRegex = New-Object Text.RegularExpressions.Regex($SrcPattern, ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline))
-    if ($SrcRegex.IsMatch($Tag)) {
-      return $SrcRegex.Replace($Tag, [Text.RegularExpressions.MatchEvaluator]{ param($m) $Attr }, 1)
+    $UpdatedTag = if ($SrcRegex.IsMatch($Tag)) {
+      $SrcRegex.Replace($Tag, [Text.RegularExpressions.MatchEvaluator]{ param($m) $Attr }, 1)
+    } else {
+      $Tag.Substring(0, $Tag.Length - 1) + " $Attr>"
     }
-    return $Tag.Substring(0, $Tag.Length - 1) + " $Attr>"
+    return "$Indent$MainImageComment`r`n$Indent$UpdatedTag"
   }
-  $MainImagePattern = "<img\b(?=[^>]*\busemap\s*=\s*([`"'])#Map\1)[^>]*>"
+  $MainImagePattern = "(?m)^([ \t]*)(<img\b(?=[^>]*\busemap\s*=\s*([`"'])#Map\3)[^>]*>)"
   $MainImageRegex = New-Object Text.RegularExpressions.Regex($MainImagePattern, ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [Text.RegularExpressions.RegexOptions]::Singleline))
   $Result = $MainImageRegex.Replace($Result, $ImageEvaluator)
   if ($ImageState.Count -ne 1) {
