@@ -17,6 +17,8 @@ by 윤서연
 
 ## 1. 입력 파일 준비
 
+Excel 원문 등록은 [`0_excel_macro/newsletterDB.xlsm`](0_excel_macro/newsletterDB.xlsm)을 사용합니다. 붙여넣기와 매크로 사용법은 [`0_excel_macro/README.md`](0_excel_macro/README.md)에 있습니다.
+
 ```text
 newsletter-automation\
 ├─ run.cmd
