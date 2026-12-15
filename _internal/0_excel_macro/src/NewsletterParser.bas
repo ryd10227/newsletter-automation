@@ -425,7 +425,7 @@ Private Function hasExplicitYear(ByVal value As String) As Boolean
 
     Set numbers = ExtractNumbers(value)
     For index = 1 To numbers.Count
-        If CLng(numbers(index)) >= 1900 And CLng(numbers(index)) <= 2100 Then
+        If CLng(numbers(index)) >= 1900 And CLng(numbers(index)) <= 9999 Then
             hasExplicitYear = True
             Exit Function
         End If
@@ -537,7 +537,7 @@ Private Function AcademyBaseYear(ByVal rawText As String, ByVal firstEducationDa
         If Left$(currentLine, 1) = "[" And Right$(currentLine, 1) = "]" Then
             Set numbers = ExtractNumbers(currentLine)
             If numbers.Count >= 3 Then
-                If CLng(numbers(1)) >= 1900 And CLng(numbers(1)) <= 2100 Then
+                If CLng(numbers(1)) >= 1900 And CLng(numbers(1)) <= 9999 Then
                     AcademyBaseYear = CLng(numbers(1))
                     Exit Function
                 End If
@@ -611,7 +611,14 @@ Private Function FormatNewsletterDate(ByVal value As Date, ByVal baseYear As Lon
     Dim yearPrefix As String
     Dim weekdayText As String
 
-    If Year(value) <> baseYear Then yearPrefix = Format$(Year(value) Mod 100, "00") & "."
+    ' 매번 실행 시점의 PC 연도를 읽습니다. 세기가 바뀌면 연도를 모두 표시합니다.
+    If Year(value) <> Year(Date) Then
+        If Year(value) \ 100 = Year(Date) \ 100 Then
+            yearPrefix = Format$(Year(value) Mod 100, "00") & "."
+        Else
+            yearPrefix = CStr(Year(value)) & "."
+        End If
+    End If
     weekdayText = Choose(Weekday(value, vbSunday), "일", "월", "화", "수", "목", "금", "토")
     FormatNewsletterDate = yearPrefix & Month(value) & "." & Day(value) & ".(" & weekdayText & ")"
 End Function
@@ -933,7 +940,7 @@ Private Sub ParseDateRange(ByVal value As String, ByRef startDate As Date, ByRef
     Set yearPositions = New Collection
 
     For index = 1 To numbers.Count
-        If CLng(numbers(index)) >= 1900 And CLng(numbers(index)) <= 2100 Then
+        If CLng(numbers(index)) >= 1900 And CLng(numbers(index)) <= 9999 Then
             yearPositions.Add index
         End If
     Next index
@@ -992,7 +999,7 @@ Private Sub ParseDateRangeWithDefaultYear( _
 
     Set numbers = ExtractNumbers(value)
     For index = 1 To numbers.Count
-        If CLng(numbers(index)) >= 1900 And CLng(numbers(index)) <= 2100 Then
+        If CLng(numbers(index)) >= 1900 And CLng(numbers(index)) <= 9999 Then
             hasExplicitYear = True
             Exit For
         End If

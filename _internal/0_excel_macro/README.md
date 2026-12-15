@@ -1,6 +1,6 @@
 # 뉴스레터 Excel
 
-`newsletterDB.xlsm`을 Windows Excel에서 열고 매크로를 사용합니다. 별도 Python 설치나 VBA 코드 가져오기는 필요하지 않습니다. 첨부받은 단일 `최종 업로드` 시트를 기준으로 두 매크로 폴더를 이곳에 통합했습니다.
+`../../assets/newsletterDB.xlsm`을 Windows Excel에서 열고 매크로를 사용합니다. 별도 Python 설치나 VBA 코드 가져오기는 필요하지 않습니다. 첨부받은 단일 `최종 업로드` 시트를 기준으로 두 매크로 폴더를 이곳에 통합했습니다.
 
 ## 원문 붙여넣기
 
@@ -19,6 +19,10 @@
 
 쿼리 문자열과 `&`, `%` 인코딩, `#` 위치, 주소 내부의 괄호를 보존합니다. Markdown·따옴표로 감싼 주소도 처리하며 `www.`로 시작하면 `https://`를 붙입니다. 기존처럼 `kotra.or.kr`만 `www.kotra.or.kr`로 보정합니다. 선택할 주소가 여러 개면 임의로 하나를 넣지 않고 입력 수정을 요청합니다.
 
+## 날짜 표기
+
+원문 등록 이벤트가 실행될 때마다 Windows PC의 현재 연도를 읽습니다. 올해 날짜는 `월.일.(요일)`, 다른 연도는 `27.월.일.(요일)`처럼 표시합니다. 세기가 다른 연도는 혼동을 피하려고 `2100.월.일.(요일)`처럼 네 자리로 표시합니다. 연도가 없는 원문 날짜는 작업 시점의 연도로 해석합니다.
+
 ## 개발과 검증
 
 `src`는 UTF-8 소스입니다. 배포 XLSM 내부에는 CP949와 CRLF로 저장합니다. 원본 Excel의 프로젝트 참조와 시트 코드 이름을 보존하며, 오래된 컴파일 캐시는 제거합니다.
@@ -26,9 +30,11 @@
 개발용 Python 환경에 `oletools==0.60.2`를 설치한 뒤 저장소 루트에서 실행합니다. 사용자 PC에서는 필요하지 않습니다.
 
 ```text
-python tools/build_newsletter_workbook.py 0_excel_macro/newsletterDB.xlsm 0_excel_macro/newsletterDB.xlsm
-python -m unittest discover -s tests -p test_newsletter_workbook.py
-powershell -STA -File tests\test_newsletter_excel.ps1
+python _internal/tools/build_newsletter_workbook.py assets/newsletterDB.xlsm assets/newsletterDB.xlsm
+python -m unittest discover -s _internal/tests -p test_newsletter_workbook.py
+powershell -STA -File _internal\tests\test_newsletter_excel.ps1
 ```
 
 Mac에서는 ZIP/XML, VBA 소스 일치, 한글 인코딩, 컴파일 캐시 제거와 표 보존을 검사합니다. Windows Excel의 실제 컴파일·클립보드·이벤트 실행 검증은 별도로 필요합니다.
+
+선택적으로 Python 3.9~3.11과 `vb2py==0.4.1`에서 `python -m unittest discover -s _internal/tests -p test_newsletter_parser.py`를 실행하면 실제 VBA 함수의 분기를 변환 실행해 URL 회귀 사례를 검사합니다. 이 보조 검사는 Windows Excel 실행을 대체하지 않습니다.

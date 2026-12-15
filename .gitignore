@@ -7,7 +7,7 @@ __pycache__/
 ~$*
 
 # Daily source files and generated results can contain unpublished newsletter data.
-work_history/*/
+newsletter_works/*/
 
 # Local inspection artifacts.
 outputs/

@@ -5,7 +5,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $work = Join-Path ([IO.Path]::GetTempPath()) ('newsletter-test-' + [Guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory $work)
 $file = Join-Path $work 'newsletter-test.xlsm'
-Copy-Item (Join-Path $root '0_excel_macro\newsletterDB.xlsm') $file
+Copy-Item (Join-Path $root '..\assets\newsletterDB.xlsm') $file
 $excel = $null
 $book = $null
 $sheet = $null
@@ -30,6 +30,13 @@ try {
     Assert-Equal $sheet.Range('B6').Value2 'Paste test' 'B1 routes to first business slot'
     Assert-Equal $sheet.Range('B8').Value2 'Preserve existing row' 'Existing data survives'
     Assert-Equal $sheet.Range('E6').Value2 'https://example.com/event?id=1&lang=ko' 'URL is preserved'
+    if ([string]$sheet.Range('C6').Value2 -notmatch '^12\.20\.\(') { throw 'Current year must have no prefix' }
+    $sheet.Range('B6:E6').ClearContents()
+    $futureYear = 2051
+    $rawFuture = "사업명: Future test`n사업기간: $futureYear.1.15`n사업 신청기간: $futureYear.1.1~$futureYear.1.14`n희망 게재기간: $futureYear.1.1~$futureYear.1.14`n연결 링크: https://example.com/future"
+    $excel.Run($macro + 'RegisterRawTextAtRow', $sheet, $rawFuture, 6)
+    $prefix = if ([Math]::Truncate($futureYear / 100) -eq [Math]::Truncate($year / 100)) { '51.' } else { '2051.' }
+    if ([string]$sheet.Range('C6').Value2 -notlike "$prefix*") { throw 'Noncurrent year must carry the year prefix' }
     $sheet.Range('B6:E6').ClearContents()
     $sheet.Activate()
     $sheet.Range('B1').Select()
@@ -45,7 +52,7 @@ try {
     } finally {
         if ($null -ne $previousClipboard) { [Windows.Forms.Clipboard]::SetDataObject($previousClipboard, $true) }
     }
-    Write-Host 'PASS: Windows Excel compilation, B1 routing, clipboard and existing data.'
+    Write-Host 'PASS: Windows Excel compilation, B1 routing, clipboard, dates and existing data.'
     $fixtures = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures\newsletter_urls.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     foreach ($case in $fixtures) {
         $failed = $false

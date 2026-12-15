@@ -521,7 +521,9 @@
         wrapTitle(titleLayer, record.title, 300, maxTitleLines);
         fitFont(titleLayer, 305, maxTitleLines === 1 ? 20 : 45, maxTitleLines === 1 ? 7.5 : 9);
         periodLayer.textItem.contents = periodPrefix + "   " + trim(record.period);
+        fitFont(periodLayer, 305, 22, 6);
         deadlineLayer.textItem.contents = "신청마감  " + trim(record.deadline);
+        fitFont(deadlineLayer, 305, 22, 6);
         renameFromContents(titleLayer);
         renameFromContents(periodLayer);
         renameFromContents(deadlineLayer);
@@ -823,6 +825,7 @@
         for (i = 0; i < layers.length; i++) {
             if (/^\d{4}년\s+\d{1,2}월\s+\d{1,2}일/.test(trim(layers[i].textItem.contents))) {
                 layers[i].textItem.contents = parseInt(match[1], 10) + "년 " + parseInt(match[2], 10) + "월 " + parseInt(match[3], 10) + "일";
+                fitFont(layers[i], 225, 24, 6);
                 renameFromContents(layers[i]);
                 return;
             }

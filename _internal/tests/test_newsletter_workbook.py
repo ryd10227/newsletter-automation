@@ -9,11 +9,20 @@ import olefile
 from oletools.olevba import VBA_Project
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOK = ROOT / '0_excel_macro/newsletterDB.xlsm'
+BOOK = ROOT.parent / 'assets/newsletterDB.xlsm'
 NS = {'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
 
 
 class WorkbookTests(unittest.TestCase):
+    def test_year_logic_uses_clock_and_allows_later_centuries(self):
+        source = (ROOT / '0_excel_macro/src/NewsletterParser.bas').read_text(encoding='utf-8')
+        start = source.index('Private Function FormatNewsletterDate(')
+        end = source.index('End Function', start)
+        formatter = source[start:end]
+        self.assertIn('Year(value) <> Year(Date)', formatter)
+        self.assertIn('CStr(Year(value))', formatter)
+        self.assertEqual(source.count('<= 2100'), 0)
+
     def test_sources_match_embedded_code_and_force_recompile(self):
         with zipfile.ZipFile(BOOK) as archive, olefile.OleFileIO(archive.read('xl/vbaProject.bin')) as ole:
             project = VBA_Project(ole, '', 'PROJECT', 'VBA/dir', relaxed=False)

@@ -1,9 +1,10 @@
 ﻿$WorkDir = (Get-Location).Path
-$Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
+$SourceRoot = Join-Path $Root "_internal"
 $Issue8 = Split-Path $WorkDir -Leaf
 
 if ($Issue8 -notmatch '^20\d{6}$') {
-  throw "Open PowerShell inside work_history\YYYYMMDD. Current folder: $Issue8"
+  throw "newsletter_works\YYYYMMDD 폴더 안에서 실행하세요. 현재 폴더: $Issue8"
 }
 
 try {
@@ -13,12 +14,12 @@ try {
     [Globalization.CultureInfo]::InvariantCulture
   ).ToString("yyyy-MM-dd")
 } catch {
-  throw "The work folder date is invalid: $Issue8"
+  throw "작업 폴더의 날짜가 올바르지 않습니다: $Issue8"
 }
 
-$ExpectedWorkRoot = (Resolve-Path (Join-Path $Root "work_history")).Path
+$ExpectedWorkRoot = (Resolve-Path (Join-Path $Root "newsletter_works")).Path
 if ((Split-Path $WorkDir -Parent) -ne $ExpectedWorkRoot) {
-  throw "The date folder must be directly under work_history."
+  throw "발행일 폴더는 newsletter_works 바로 아래에 있어야 합니다."
 }
 
 $InputDir = Join-Path $WorkDir "input"
@@ -26,7 +27,7 @@ $OutputDir = Join-Path $WorkDir "output"
 $ImagesDir = Join-Path $OutputDir "images"
 
 if (-not (Test-Path -LiteralPath $InputDir -PathType Container)) {
-  throw "Missing input folder: $InputDir"
+  throw "입력 폴더가 없습니다: $InputDir"
 }
 
 $ExcelFiles = @(
@@ -35,7 +36,7 @@ $ExcelFiles = @(
 )
 $ExpectedExcelPattern = "^newsletter_DB_${Issue8}\.(xlsm|xlsx)$"
 if ($ExcelFiles.Count -ne 1 -or $ExcelFiles[0].Name -notmatch $ExpectedExcelPattern) {
-  throw "Keep exactly one Excel file named newsletter_DB_${Issue8}.xlsm or .xlsx in input."
+  throw "input에 다음 이름의 엑셀 파일을 하나만 두세요: newsletter_DB_${Issue8}.xlsm 또는 .xlsx"
 }
 $ExcelFile = $ExcelFiles[0]
 
@@ -45,7 +46,7 @@ $NewsletterDirs = @(
 )
 $ExpectedNewsletterName = "${Issue8}_letter"
 if ($NewsletterDirs.Count -ne 1 -or $NewsletterDirs[0].Name -ne $ExpectedNewsletterName) {
-  throw "Keep exactly one source folder named $ExpectedNewsletterName in input."
+  throw "input에 다음 이름의 원본 폴더를 하나만 두세요: $ExpectedNewsletterName "
 }
 $NewsletterDir = $NewsletterDirs[0].FullName
 
@@ -53,7 +54,7 @@ $Psd = Join-Path $NewsletterDir "newsletter_${Issue8}.psd"
 $SourceHtml = Join-Path $NewsletterDir "newsletter_${Issue8}.html"
 foreach ($RequiredFile in @($Psd, $SourceHtml)) {
   if (-not (Test-Path -LiteralPath $RequiredFile -PathType Leaf)) {
-    throw "Missing required file: $RequiredFile"
+    throw "필수 파일이 없습니다: $RequiredFile"
   }
 }
 
@@ -65,7 +66,7 @@ $OtherCoreFiles = @(
     }
 )
 if ($OtherCoreFiles.Count -gt 0) {
-  throw "The source folder contains an extra PSD or HTML file."
+  throw "원본 폴더에 불필요한 PSD 또는 HTML 파일이 더 있습니다."
 }
 
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
@@ -76,8 +77,8 @@ $Csv = Join-Path $OutputDir "newsletter.csv"
 $ResultPsd = Join-Path $OutputDir "newsletter_${Issue8}.psd"
 $VdiOutput = Join-Path $OutputDir "vdi_${Issue8}.html"
 $MutuOutput = Join-Path $OutputDir "mutu24_${Issue8}.html"
-$MutuTemplate = Join-Path $Root "3_html\mutu24_template.txt"
-$PhotoshopScript = Join-Path $Root "2_photoshop\fill.jsx"
+$MutuTemplate = Join-Path $SourceRoot "3_html\mutu24_template.txt"
+$PhotoshopScript = Join-Path $SourceRoot "2_photoshop\fill.jsx"
 $PhotoshopRunner = Join-Path $OutputDir "_run_photoshop_newsletter.jsx"
 $PhotoshopLog = Join-Path $OutputDir "photoshop_automation_error.log"
 $WebPng = Join-Path $ImagesDir "newsletter_${Issue8}.png"
@@ -92,25 +93,25 @@ function Open-ReviewFile {
   param([string]$Path)
 
   if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-    Write-Host "Could not open missing review file: $Path" -ForegroundColor Yellow
+    Write-Host "검수 파일이 없습니다: $Path" -ForegroundColor Yellow
     return
   }
 
   try {
     Start-Process -FilePath $Path
   } catch {
-    Write-Host "Could not open review file automatically: $Path" -ForegroundColor Yellow
+    Write-Host "검수 파일을 자동으로 열지 못했습니다: $Path" -ForegroundColor Yellow
   }
 }
 
 function Invoke-PhotoshopAutomation {
   if (-not (Test-Path -LiteralPath $Csv -PathType Leaf)) {
-    Write-Host "Missing CSV. Enter 1 before entering 2." -ForegroundColor Yellow
+    Write-Host "CSV가 없습니다. 먼저 1단계를 실행하세요." -ForegroundColor Yellow
     return
   }
 
   if (-not (Test-Path -LiteralPath $PhotoshopScript -PathType Leaf)) {
-    Write-Host "Missing Photoshop script: $PhotoshopScript" -ForegroundColor Yellow
+    Write-Host "포토샵 스크립트가 없습니다: $PhotoshopScript" -ForegroundColor Yellow
     return
   }
 
@@ -124,7 +125,7 @@ function Invoke-PhotoshopAutomation {
   Set-Content -LiteralPath $PhotoshopRunner -Value $RunnerLines -Encoding Default
 
   try {
-    Write-Host "Starting Photoshop automation. Please wait..."
+    Write-Host "포토샵 자동화를 실행 중입니다. 잠시 기다려 주세요..."
     $PhotoshopApplication = New-Object -ComObject "Photoshop.Application"
     $PhotoshopApplication.Visible = $true
     $null = $PhotoshopApplication.DoJavaScriptFile($PhotoshopRunner)
@@ -133,27 +134,27 @@ function Invoke-PhotoshopAutomation {
       $PhotoshopStatus = Get-Content -LiteralPath $PhotoshopLog -TotalCount 1
       if ($PhotoshopStatus -eq "SUCCESS") {
         Remove-Item -LiteralPath $PhotoshopLog -Force -ErrorAction SilentlyContinue
-        Write-Host "Created: $ResultPsd" -ForegroundColor Green
-        Write-Host "Created: $WebPng" -ForegroundColor Green
+        Write-Host "생성됨: $ResultPsd" -ForegroundColor Green
+        Write-Host "생성됨: $WebPng" -ForegroundColor Green
       } else {
-        Write-Host "Photoshop finished with warnings or errors: $PhotoshopLog" -ForegroundColor Yellow
+        Write-Host "포토샵 작업에 경고 또는 오류가 있습니다: $PhotoshopLog" -ForegroundColor Yellow
       }
     } else {
-      Write-Host "Photoshop finished, but no status log was returned. Check the output folder." -ForegroundColor Yellow
+      Write-Host "포토샵 작업이 종료됐지만 상태 기록이 없습니다. output 폴더를 확인하세요." -ForegroundColor Yellow
     }
   } catch {
     $PhotoshopError = "FAILED`r`n" + $_.Exception.Message
     if (Test-Path -LiteralPath $PhotoshopLog -PathType Leaf) {
-      Add-Content -LiteralPath $PhotoshopLog -Value ("`r`nLauncher error:`r`n" + $_.Exception.Message) -Encoding UTF8
+      Add-Content -LiteralPath $PhotoshopLog -Value ("`r`n실행 오류:`r`n" + $_.Exception.Message) -Encoding UTF8
     } else {
       Set-Content -LiteralPath $PhotoshopLog -Value $PhotoshopError -Encoding UTF8
     }
-    Write-Host "Photoshop automation failed: $PhotoshopLog" -ForegroundColor Yellow
+    Write-Host "포토샵 자동화 실패: $PhotoshopLog" -ForegroundColor Yellow
 
     $PhotoshopExecutable = Find-PhotoshopExecutable
     if ($PhotoshopExecutable) {
       Start-Process -FilePath $PhotoshopExecutable -ArgumentList ('"{0}"' -f $Psd)
-      Write-Host "The source PSD was opened for manual recovery." -ForegroundColor Yellow
+      Write-Host "수동 복구를 위해 원본 PSD를 열었습니다." -ForegroundColor Yellow
     }
   } finally {
     Remove-Item -LiteralPath $PhotoshopRunner -Force -ErrorAction SilentlyContinue
@@ -200,44 +201,44 @@ function Find-PhotoshopExecutable {
   return $null
 }
 
-Write-Host "Ready: $Issue8"
-Write-Host "Input:  $InputDir"
-Write-Host "Output: $OutputDir"
+Write-Host "발행일: $Issue8"
+Write-Host "입력:  $InputDir"
+Write-Host "출력: $OutputDir"
 
 function Show-NewsletterMenu {
   Write-Host ""
   Write-Host "========================================"
-  Write-Host "  Newsletter automation: $Issue8"
+  Write-Host "  뉴스레터 제작 자동화: $Issue8"
   Write-Host "========================================"
-  Write-Host "  1  Excel -> CSV"
-  Write-Host "  2  Run Photoshop automation"
-  Write-Host "  3  Create VDI HTML"
-  Write-Host "  4  Create Mutu24 HTML"
-  Write-Host "  5  Create transfer ZIP"
-  Write-Host "  0  Exit"
+  Write-Host "  1  엑셀 → CSV"
+  Write-Host "  2  포토샵 자동화 실행"
+  Write-Host "  3  VDI HTML 생성"
+  Write-Host "  4  무투24 HTML 생성"
+  Write-Host "  5  반출용 ZIP 생성"
+  Write-Host "  0  종료"
   Write-Host "========================================"
 }
 
 while ($true) {
   Show-NewsletterMenu
-  $Choice = Read-Host "Enter a number"
+  $Choice = Read-Host "번호를 입력하세요"
 
   switch ($Choice.Trim()) {
     "1" {
       & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass `
-        -File "$Root\1_excel_to_csv\export.ps1" `
+        -File "$SourceRoot\1_excel_to_csv\export.ps1" `
         -Xlsx "$Excel" `
         -OutputDir "$OutputDir" `
         -AssetsDir "$ImagesDir" `
         -BestEffort
 
-      $Step1ExitCode = $LASTEXITCODE
-      if ($Step1ExitCode -eq 0) {
-        Write-Host "Created: $Csv" -ForegroundColor Green
-      } elseif ($Step1ExitCode -eq 2) {
-        Write-Host "Created with warnings: $Csv" -ForegroundColor Yellow
+      $Step1종료Code = $LASTEXITCODE
+      if ($Step1종료Code -eq 0) {
+        Write-Host "생성됨: $Csv" -ForegroundColor Green
+      } elseif ($Step1종료Code -eq 2) {
+        Write-Host "경고가 있지만 생성됨: $Csv" -ForegroundColor Yellow
       } else {
-        Write-Host "Step 1 finished with an error. Check the messages above." -ForegroundColor Yellow
+        Write-Host "1단계 오류가 발생했습니다. 위 메시지를 확인하세요." -ForegroundColor Yellow
       }
     }
 
@@ -257,17 +258,17 @@ while ($true) {
 
     "3" {
       & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass `
-        -File "$Root\3_html\vdi.ps1" `
+        -File "$SourceRoot\3_html\vdi.ps1" `
         -Csv "$Csv" `
         -Html "$SourceHtml" `
         -Output "$VdiOutput" `
         -BestEffort
-      $Step3ExitCode = $LASTEXITCODE
-      if ($Step3ExitCode -eq 0 -or $Step3ExitCode -eq 2) {
-        if ($Step3ExitCode -eq 0) {
-          Write-Host "Created: $VdiOutput" -ForegroundColor Green
+      $Step3종료Code = $LASTEXITCODE
+      if ($Step3종료Code -eq 0 -or $Step3종료Code -eq 2) {
+        if ($Step3종료Code -eq 0) {
+          Write-Host "생성됨: $VdiOutput" -ForegroundColor Green
         } else {
-          Write-Host "Created with warnings: $VdiOutput" -ForegroundColor Yellow
+          Write-Host "경고가 있지만 생성됨: $VdiOutput" -ForegroundColor Yellow
         }
         Write-Host "============================================================" -ForegroundColor Cyan
         Write-Host "[검수 필수] 3단계 VDI HTML 결과" -ForegroundColor Cyan
@@ -276,26 +277,26 @@ while ($true) {
         Write-Host "[ ] 모든 URL을 직접 열고, 열린 페이지 안에 네이버폼·구글폼·모아폼 유도 링크나 QR코드가 없는지 확인하세요. 만약 있다면, 해당 글을 이번 뉴스레터에서 제거해야 합니다."
         Open-ReviewFile -Path $VdiOutput
       } else {
-        Write-Host "Step 3 finished with an error. Check the messages above." -ForegroundColor Yellow
+        Write-Host "3단계 오류가 발생했습니다. 위 메시지를 확인하세요." -ForegroundColor Yellow
       }
     }
 
     "4" {
       if (-not (Test-Path -LiteralPath $Csv -PathType Leaf)) {
-        Write-Host "Missing CSV. Enter 1 before entering 4." -ForegroundColor Yellow
+        Write-Host "CSV가 없습니다. 먼저 1단계를 실행하세요." -ForegroundColor Yellow
         continue
       }
       if (-not (Test-Path -LiteralPath $ResultPsd -PathType Leaf)) {
-        Write-Host "Missing Photoshop result PSD. Enter 2 before entering 4." -ForegroundColor Yellow
+        Write-Host "포토샵 결과 PSD가 없습니다. 먼저 2단계를 실행하세요." -ForegroundColor Yellow
         continue
       }
       if (-not (Test-Path -LiteralPath $VdiOutput -PathType Leaf)) {
-        Write-Host "Missing VDI HTML. Enter 3 before entering 4." -ForegroundColor Yellow
+        Write-Host "VDI HTML이 없습니다. 먼저 3단계를 실행하세요." -ForegroundColor Yellow
         continue
       }
 
       & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass `
-        -File "$Root\3_html\mutu24.ps1" `
+        -File "$SourceRoot\3_html\mutu24.ps1" `
         -Template "$MutuTemplate" `
         -Csv "$Csv" `
         -Psd "$ResultPsd" `
@@ -304,12 +305,12 @@ while ($true) {
         -IssueDate "$IssueDate" `
         -BestEffort
 
-      $Step4ExitCode = $LASTEXITCODE
-      if ($Step4ExitCode -eq 0 -or $Step4ExitCode -eq 2) {
-        if ($Step4ExitCode -eq 0) {
-          Write-Host "Created: $MutuOutput" -ForegroundColor Green
+      $Step4종료Code = $LASTEXITCODE
+      if ($Step4종료Code -eq 0 -or $Step4종료Code -eq 2) {
+        if ($Step4종료Code -eq 0) {
+          Write-Host "생성됨: $MutuOutput" -ForegroundColor Green
         } else {
-          Write-Host "Created with warnings: $MutuOutput" -ForegroundColor Yellow
+          Write-Host "경고가 있지만 생성됨: $MutuOutput" -ForegroundColor Yellow
         }
         Write-Host "============================================================" -ForegroundColor Cyan
         Write-Host "[검수 필수] 4단계 무투24 HTML 결과" -ForegroundColor Cyan
@@ -318,27 +319,27 @@ while ($true) {
         Write-Host "[ ] 모든 URL을 직접 열고, 열린 페이지 안에 네이버폼·구글폼·모아폼 유도 링크나 QR코드가 없는지 확인하세요. 만약 있다면, 해당 글을 이번 뉴스레터에서 제거해야 합니다."
         Open-ReviewFile -Path $MutuOutput
       } else {
-        Write-Host "Step 4 finished with an error. Check the messages above." -ForegroundColor Yellow
+        Write-Host "4단계 오류가 발생했습니다. 위 메시지를 확인하세요." -ForegroundColor Yellow
       }
     }
 
     "5" {
       & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass `
-        -File "$Root\4_create_zip\create.ps1" `
+        -File "$SourceRoot\4_create_zip\create.ps1" `
         -OutputDir "$OutputDir"
 
       if ($LASTEXITCODE -ne 0) {
-        Write-Host "Step 5 finished with an error. Check the messages above." -ForegroundColor Yellow
+        Write-Host "5단계 오류가 발생했습니다. 위 메시지를 확인하세요." -ForegroundColor Yellow
       }
     }
 
     "0" {
-      Write-Host "Finished."
+      Write-Host "작업을 종료합니다."
       return
     }
 
     default {
-      Write-Host "Enter 1, 2, 3, 4, 5, or 0." -ForegroundColor Yellow
+      Write-Host "1, 2, 3, 4, 5 또는 0을 입력하세요." -ForegroundColor Yellow
     }
   }
 }

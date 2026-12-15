@@ -1,7 +1,7 @@
 ﻿# Run with Windows PowerShell 5.1 or pwsh; no Photoshop, Python, or Pester needed.
 # powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\test_html_pipeline.ps1
 [CmdletBinding()]
-param([string]$Root = (Split-Path $PSScriptRoot -Parent))
+param([string]$Root = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent))
 
 $ErrorActionPreference = "Stop"
 $PowerShell = (Get-Process -Id $PID).Path
@@ -140,7 +140,7 @@ banner,3,새 배너 3,,,https://example.com/banner3,,
     $Vdi = Join-Path $Output "vdi_20261127.html"
     $Mutu = Join-Path $Output "mutu24_20261127.html"
 
-    Invoke-Step "3_html/vdi.ps1" @("-Csv", $Csv, "-Html", $Html, "-Output", $Vdi, "-BestEffort")
+    Invoke-Step "_internal/3_html/vdi.ps1" @("-Csv", $Csv, "-Html", $Html, "-Output", $Vdi, "-BestEffort")
     $VdiText = [IO.File]::ReadAllText($Vdi)
     foreach ($Expected in @('src="images/newsletter_20261127.png"', 'href="https://example.com/business?a=1&amp;b=2"',
       'href="https://example.com/academy"', 'href="https://example.com/fixed-banner2"',
@@ -148,7 +148,7 @@ banner,3,새 배너 3,,,https://example.com/banner3,,
       Assert-Equal $VdiText.Contains($Expected) $true "$Case VDI $Expected"
     }
     $ExpectedExit = if ($Case -eq "partial") { 2 } else { 0 }
-    Invoke-Step "3_html/mutu24.ps1" @("-Template", (Join-Path $Root "3_html/mutu24_template.txt"),
+    Invoke-Step "_internal/3_html/mutu24.ps1" @("-Template", (Join-Path $Root "_internal/3_html/mutu24_template.txt"),
       "-Csv", $Csv, "-Psd", $Psd, "-MapHtml", $Vdi, "-Output", $Mutu, "-IssueDate", "2026-11-27", "-BestEffort") $ExpectedExit
     $MutuText = [IO.File]::ReadAllText($Mutu)
     foreach ($Expected in @("2026년 11월 27일", "새 사업, 안내", "새 교육", "새 배너 1", "새 배너 3",
@@ -165,7 +165,7 @@ banner,3,새 배너 3,,,https://example.com/banner3,,
     foreach ($Name in @("bg.png", "banner_01.png", "banner_02.png", "banner_03.png", "우측배너.png", "newsletter_20261127.png")) {
       [IO.File]::WriteAllBytes((Join-Path $Images $Name), $Png)
     }
-    Invoke-Step "4_create_zip/create.ps1" @("-OutputDir", $Output)
+    Invoke-Step "_internal/4_create_zip/create.ps1" @("-OutputDir", $Output)
     $Zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $Output "20261127_반출.zip"))
     try {
       Assert-Equal $Zip.Entries.Count 8 "$Case ZIP entries"
