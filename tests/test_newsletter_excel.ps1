@@ -46,6 +46,15 @@ try {
         if ($null -ne $previousClipboard) { [Windows.Forms.Clipboard]::SetDataObject($previousClipboard, $true) }
     }
     Write-Host 'PASS: Windows Excel compilation, B1 routing, clipboard and existing data.'
+    $fixtures = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures\newsletter_urls.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($case in $fixtures) {
+        $failed = $false
+        try { $actual = $excel.Run($macro + 'ExtractRequestURL', [string]$case.input) }
+        catch { $failed = $true; if (-not $case.error) { throw } }
+        if ($case.error) { Assert-Equal $failed $true $case.name }
+        else { Assert-Equal $actual $case.expected $case.name }
+    }
+    Write-Host "PASS: $($fixtures.Count) URL cases, including all five supplied examples."
 } finally {
     if ($null -ne $book) { $book.Close($false) }
     if ($null -ne $excel) { $excel.Quit() }

@@ -1,0 +1,77 @@
+[
+  {
+    "name": "attached-1",
+    "input": "ㅇ 연결 링크 (url)**: https://zoom.us/meeting/register/KPgWQ32qQqSi06tkYZHrzA",
+    "expected": "https://zoom.us/meeting/register/KPgWQ32qQqSi06tkYZHrzA"
+  },
+  {
+    "name": "attached-2",
+    "input": "ㅇ 연결 링크 : https://kotra.or.kr/subList/20000020753/subhome/bizAply/selectBizMntInfoDetail.do?dtlBizMntNo=26TF03K&cpbizYn=N",
+    "expected": "https://www.kotra.or.kr/subList/20000020753/subhome/bizAply/selectBizMntInfoDetail.do?dtlBizMntNo=26TF03K&cpbizYn=N"
+  },
+  {
+    "name": "attached-3",
+    "input": "ㅇ 연결 링크 (url)**: https://kotra.or.kr/subList/20000020753/subhome/bizAply/selectBizMntInfoDetail.do?dtlBizMntNo=26CN0U1&cpbizYn=N",
+    "expected": "https://www.kotra.or.kr/subList/20000020753/subhome/bizAply/selectBizMntInfoDetail.do?dtlBizMntNo=26CN0U1&cpbizYn=N"
+  },
+  {
+    "name": "attached-4",
+    "input": "ㅇ 연결 링크 (url) : https://kotra.or.kr/subList/20000020753/subhome/bizAply/selectBizMntInfoDetail.do?dtlBizMntNo=26CN0U1&cpbizYn=N",
+    "expected": "https://www.kotra.or.kr/subList/20000020753/subhome/bizAply/selectBizMntInfoDetail.do?dtlBizMntNo=26CN0U1&cpbizYn=N"
+  },
+  {
+    "name": "attached-5",
+    "input": "ㅇ 연결 링크 (url)**: \n\nhttps://zoom.us/meeting/register/KPgWQ32qQqSi06tkYZHrzA",
+    "expected": "https://zoom.us/meeting/register/KPgWQ32qQqSi06tkYZHrzA"
+  },
+  {
+    "name": "markdown-and-fullwidth",
+    "input": "**ㅇ 연결 링크 （URL）**： [신청하기](https://example.com/register?a=1&b=2#apply)",
+    "expected": "https://example.com/register?a=1&b=2#apply"
+  },
+  {
+    "name": "url-next-line",
+    "input": "ㅇ 연결 링크 (URL)\n\nhttps://example.com/a_(b)?q=%ED%95%9C%EA%B8%80&x=2",
+    "expected": "https://example.com/a_(b)?q=%ED%95%9C%EA%B8%80&x=2"
+  },
+  {
+    "name": "one-unlabeled-url",
+    "input": "신청은 아래 주소에서\n<https://example.com/apply?id=17>",
+    "expected": "https://example.com/apply?id=17"
+  },
+  {
+    "name": "prefer-labeled-link",
+    "input": "참고: https://example.com/reference\n연결 링크: https://example.com/apply\n문의: https://example.com/help",
+    "expected": "https://example.com/apply"
+  },
+  {
+    "name": "nbsp-zero-width",
+    "input": "ㅇ 연결 링크​ (url)**:\n\nhttps://example.com/apply?x=1&amp;y=2",
+    "expected": "https://example.com/apply?x=1&y=2"
+  },
+  {
+    "name": "quoted-www",
+    "input": "URL: \"www.example.com/register?a=1&b=2\"",
+    "expected": "https://www.example.com/register?a=1&b=2"
+  },
+  {
+    "name": "no-stealing-next-field",
+    "input": "연결 링크:\n\n문의처: https://example.com/help",
+    "expected": ""
+  },
+  {
+    "name": "duplicate-is-one",
+    "input": "https://example.com/apply\nhttps://example.com/apply",
+    "expected": "https://example.com/apply"
+  },
+  {
+    "name": "ambiguous-unlabeled",
+    "input": "https://example.com/a\nhttps://example.com/b",
+    "error": true
+  },
+  {
+    "name": "ambiguous-labeled",
+    "input": "연결 링크: https://example.com/a https://example.com/b",
+    "error": true
+  }
+]

@@ -231,7 +231,7 @@ Public Sub RegisterRawTextAtRow(ByVal ws As Worksheet, ByVal rawText As String, 
     businessPeriod = GetFieldValue(rawText, "사업기간")
     applicationPeriod = GetFieldValue(rawText, "사업 신청기간")
     publicationPeriod = GetFieldValue(rawText, "희망 게재기간")
-    targetURL = ExtractURL(GetFieldValue(rawText, "연결 링크"))
+    targetURL = ExtractRequestURL(rawText)
 
     If title = "" Then
         Err.Raise vbObjectError + 1001, , "'사업명:' 항목을 찾지 못했습니다."
@@ -443,6 +443,7 @@ Private Function ParseAcademyRecords(ByVal rawText As String) As Collection
     Dim educationPeriod As String
     Dim deadlineText As String
     Dim targetURL As String
+    Dim recordText As String
 
     normalized = Replace(rawText, vbCrLf, vbLf)
     normalized = Replace(normalized, vbCr, vbLf)
@@ -453,24 +454,26 @@ Private Function ParseAcademyRecords(ByVal rawText As String) As Collection
         currentLine = Trim$(Replace(CStr(line), ChrW(160), " "))
         If Left$(currentLine, 1) = "+" Then
             If title <> "" Then
+                targetURL = ExtractRequestURL(recordText)
                 AddAcademyRecordToCollection records, title, educationPeriod, deadlineText, targetURL
             End If
             title = Trim$(Mid$(currentLine, 2))
             educationPeriod = ""
             deadlineText = ""
             targetURL = ""
+            recordText = ""
         ElseIf title <> "" Then
+            recordText = recordText & vbLf & currentLine
             If AcademyFieldValue(currentLine, "교육기간") <> "" Then
                 educationPeriod = AcademyFieldValue(currentLine, "교육기간")
             ElseIf AcademyFieldValue(currentLine, "신청마감") <> "" Then
                 deadlineText = AcademyFieldValue(currentLine, "신청마감")
-            ElseIf targetURL = "" And InStr(1, currentLine, "http", vbTextCompare) > 0 Then
-                targetURL = ExtractURL(currentLine)
             End If
         End If
     Next line
 
     If title <> "" Then
+        targetURL = ExtractRequestURL(recordText)
         AddAcademyRecordToCollection records, title, educationPeriod, deadlineText, targetURL
     End If
     If records.Count = 0 Then
@@ -877,7 +880,7 @@ End Function
 Private Function NormalizeKey(ByVal value As String) As String
     Dim digitValue As Long
 
-    value = LCase$(value)
+    value = LCase$(NormalizeInputText(value))
     value = Replace(value, " ", "")
     value = Replace(value, vbTab, "")
     value = Replace(value, "*", "")
@@ -889,6 +892,10 @@ Private Function NormalizeKey(ByVal value As String) As String
     value = Replace(value, "(", "")
     value = Replace(value, ")", "")
     value = Replace(value, ".", "")
+    value = Replace(value, "[", "")
+    value = Replace(value, "]", "")
+    value = Replace(value, "_", "")
+    value = Replace(value, "`", "")
     For digitValue = 0 To 9
         value = Replace(value, CStr(digitValue), "")
     Next digitValue
@@ -1056,44 +1063,175 @@ InvalidDate:
 End Function
 
 
-Private Function ExtractURL(ByVal value As String) As String
-    Dim lowerValue As String
-    Dim httpPosition As Long
-    Dim httpsPosition As Long
+Private Function NormalizeInputText(ByVal value As String) As String
+    value = Replace(value, vbCrLf, vbLf)
+    value = Replace(value, vbCr, vbLf)
+    value = Replace(value, ChrW(160), " ")
+    value = Replace(value, ChrW(8239), " ")
+    value = Replace(value, ChrW(12288), " ")
+    value = Replace(value, ChrW(8203), "")
+    value = Replace(value, ChrW(65279), "")
+    value = Replace(value, ChrW(8288), "")
+    value = Replace(value, "：", ":")
+    value = Replace(value, "（", "(")
+    value = Replace(value, "）", ")")
+    NormalizeInputText = value
+End Function
+
+
+Private Function IsURLLabel(ByVal value As String) As Boolean
+    Dim key As String
+    key = NormalizeKey(value)
+    If Right$(key, 3) = "url" Then key = Left$(key, Len(key) - 3)
+    Select Case key
+        Case "연결링크", "링크", "연결", "연결주소", "신청링크", "신청주소", "홈페이지", "link"
+            IsURLLabel = True
+        Case ""
+            IsURLLabel = (NormalizeKey(value) = "url")
+    End Select
+End Function
+
+
+Private Function SplitFieldLine(ByVal line As String, ByRef key As String, ByRef value As String) As Boolean
+    Dim colon As Long
+    Dim urlStart As Long
+    key = "": value = ""
+    colon = InStr(1, line, ":", vbBinaryCompare)
+    If colon > 0 Then
+        If Mid$(line, colon, 3) <> "://" Then
+            key = Left$(line, colon - 1)
+            value = Mid$(line, colon + 1)
+            SplitFieldLine = True
+            Exit Function
+        End If
+    End If
+    urlStart = FindURLStart(line, 1)
+    If urlStart > 1 Then
+        If IsURLLabel(Left$(line, urlStart - 1)) Then
+            key = Left$(line, urlStart - 1)
+            value = Mid$(line, urlStart)
+            SplitFieldLine = True
+            Exit Function
+        End If
+    End If
+    If IsURLLabel(line) Then
+        key = line
+        SplitFieldLine = True
+    End If
+End Function
+
+
+' 링크 필드를 우선합니다. 라벨이 없을 때만 본문의 유일한 URL을 사용합니다.
+' 빈 링크 필드 다음의 다른 항목에서 주소를 빌려오거나 여러 주소 중 임의 선택하지 않습니다.
+Public Function ExtractRequestURL(ByVal rawText As String) As String
+    Dim normalized As String
+    Dim lines() As String
+    Dim line As Variant
+    Dim key As String
+    Dim value As String
+    Dim inURLField As Boolean
+    Dim foundURLField As Boolean
+    Dim urls As New Collection
+    normalized = NormalizeInputText(rawText)
+    lines = Split(normalized, vbLf)
+    For Each line In lines
+        If SplitFieldLine(CStr(line), key, value) Then
+            inURLField = IsURLLabel(key)
+            If inURLField Then
+                foundURLField = True
+                AddURLs urls, value
+            End If
+        ElseIf inURLField Then
+            AddURLs urls, CStr(line)
+        End If
+    Next line
+    If Not foundURLField Then AddURLs urls, normalized
+    If urls.Count > 1 Then
+        Err.Raise vbObjectError + 1060, , "서로 다른 URL이 여러 개 있습니다. '연결 링크:' 항목에 사용할 주소 하나만 남겨 주세요."
+    End If
+    If urls.Count = 1 Then ExtractRequestURL = CStr(urls(1))
+End Function
+
+
+Private Sub AddURLs(ByVal urls As Collection, ByVal value As String)
+    Dim position As Long
+    Dim candidate As String
+    Dim existing As Variant
+    Dim duplicate As Boolean
+    position = 1
+    Do
+        candidate = ReadURLToken(value, position)
+        If candidate = "" Then Exit Do
+        duplicate = False
+        For Each existing In urls
+            If CStr(existing) = candidate Then duplicate = True
+        Next existing
+        If Not duplicate Then urls.Add candidate
+    Loop
+End Sub
+
+
+Private Function FindURLStart(ByVal value As String, ByVal position As Long) As Long
+    Dim prefixes As Variant
+    Dim prefix As Variant
+    Dim candidate As Long
+    prefixes = Array("https://", "http://", "www.")
+    For Each prefix In prefixes
+        candidate = InStr(position, value, CStr(prefix), vbTextCompare)
+        If candidate > 0 Then
+            If FindURLStart = 0 Or candidate < FindURLStart Then FindURLStart = candidate
+        End If
+    Next prefix
+End Function
+
+
+Private Function ReadURLToken(ByVal value As String, ByRef position As Long) As String
     Dim startPosition As Long
     Dim index As Long
     Dim character As String
     Dim result As String
-
-    lowerValue = LCase$(value)
-    httpPosition = InStr(1, lowerValue, "http://", vbBinaryCompare)
-    httpsPosition = InStr(1, lowerValue, "https://", vbBinaryCompare)
-
-    If httpPosition = 0 Then
-        startPosition = httpsPosition
-    ElseIf httpsPosition = 0 Then
-        startPosition = httpPosition
-    ElseIf httpPosition < httpsPosition Then
-        startPosition = httpPosition
-    Else
-        startPosition = httpsPosition
-    End If
-
+    Dim parentheses As Long
+    Dim brackets As Long
+    startPosition = FindURLStart(value, position)
     If startPosition = 0 Then Exit Function
-
-    For index = startPosition To Len(value)
+    index = startPosition
+    Do While index <= Len(value)
         character = Mid$(value, index, 1)
-        If character = " " Or character = ChrW(160) Or character = vbTab Or character = vbCr Or character = vbLf _
-            Or character = ")" Or character = "]" Or character = ">" Then
-            Exit For
+        If AscW(character) >= 0 And AscW(character) <= 32 Then Exit Do
+        If character = ChrW(160) Or character = ChrW(8239) Or character = ChrW(12288) Then Exit Do
+        If character = "<" Or character = ">" Or character = """" Or character = "'" Or character = "`" Then Exit Do
+        If character = ChrW(8220) Or character = ChrW(8221) Or character = ChrW(8216) Or character = ChrW(8217) Then Exit Do
+        If character = ")" Then
+            If parentheses = 0 Then Exit Do
+            parentheses = parentheses - 1
+        ElseIf character = "(" Then
+            parentheses = parentheses + 1
+        ElseIf character = "]" Then
+            If brackets = 0 Then Exit Do
+            brackets = brackets - 1
+        ElseIf character = "[" Then
+            brackets = brackets + 1
         End If
         result = result & character
-    Next index
-
-    Do While Len(result) > 0 And InStr(".,;", Right$(result, 1)) > 0
+        index = index + 1
+    Loop
+    position = index + 1
+    Do While Len(result) > 0
+        If InStr(1, ".,;*", Right$(result, 1), vbBinaryCompare) = 0 Then Exit Do
         result = Left$(result, Len(result) - 1)
     Loop
-    ExtractURL = NormalizeKotraURL(result)
+    result = Replace(result, "&amp;", "&", 1, -1, vbTextCompare)
+    result = Replace(result, "&#38;", "&")
+    result = Replace(result, "&#x26;", "&", 1, -1, vbTextCompare)
+    If LCase$(Left$(result, 4)) = "www." Then result = "https://" & result
+    ReadURLToken = NormalizeKotraURL(result)
+End Function
+
+
+Private Function ExtractURL(ByVal value As String) As String
+    Dim position As Long
+    position = 1
+    ExtractURL = ReadURLToken(NormalizeInputText(value), position)
 End Function
 
 
