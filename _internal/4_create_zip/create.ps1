@@ -1,3 +1,6 @@
+
+# 저장 방법: 확장자는 .ps1, 인코딩은 UTF-8(BOM 포함)으로 저장
+
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)][string]$OutputDir
@@ -24,31 +27,31 @@ function Assert-FilesExist {
   }
 }
 
-function Find-ThumbnailInResources {
+function Find-ThumbnailInAssets {
   param(
-    [string]$ResourcesDir,
+    [string]$AssetsDir,
     [string]$Issue8
   )
-  if (-not (Test-Path -LiteralPath $ResourcesDir -PathType Container)) {
-    throw "_resources 폴더를 찾을 수 없습니다.`n확인 경로: $ResourcesDir"
+  if (-not (Test-Path -LiteralPath $AssetsDir -PathType Container)) {
+    throw "assets 폴더를 찾을 수 없습니다.`n확인 경로: $AssetsDir"
   }
 
-  $found = Get-ChildItem -LiteralPath $ResourcesDir -File -Recurse -ErrorAction SilentlyContinue |
+  $found = Get-ChildItem -LiteralPath $AssetsDir -File -Recurse -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -match "^${Issue8}\s*카톡소식썸네일\.png$" } |
     Select-Object -First 1
 
   if (-not $found) {
-    throw "_resources 폴더에서 '${Issue8}카톡소식썸네일.png' (또는 공백 포함 파일)을 찾지 못했습니다.`n확인 경로: $ResourcesDir"
+    throw "assets 폴더 및 하위 폴더에서 '${Issue8}카톡소식썸네일.png' (또는 공백 포함 파일)을 찾지 못했습니다.`n확인 경로: $AssetsDir"
   }
 
-  Write-Host "[확인] _resources 폴더에서 카톡 소식 썸네일을 찾았습니다: $($found.FullName)" -ForegroundColor Green
+  Write-Host "[확인] assets 폴더에서 카톡 소식 썸네일을 찾았습니다: $($found.FullName)" -ForegroundColor Green
   return $found.FullName
 }
 
 function New-TransferZip {
   param(
     [string]$ZipPath,
-    [hashtable[]]$Entries # @{ Source = "..."; EntryName = "..." }
+    [hashtable[]]$Entries
   )
   if (Test-Path -LiteralPath $ZipPath -PathType Leaf) {
     Remove-Item -LiteralPath $ZipPath -Force
@@ -76,6 +79,7 @@ try {
   if (-not (Test-Path -LiteralPath $OutputDir -PathType Container)) {
     throw "출력(output) 폴더를 찾을 수 없습니다: $OutputDir"
   }
+
   $resolvedOutput = (Resolve-Path -LiteralPath $OutputDir).Path
   $issue8Dir      = Split-Path $resolvedOutput -Parent
   $issue8         = Split-Path $issue8Dir -Leaf
@@ -83,11 +87,12 @@ try {
   if ($issue8 -notmatch '^20\d{6}$') {
     throw "상위 폴더 이름이 날짜 형식(YYYYMMDD)이어야 합니다. 현재 폴더명: $issue8"
   }
+
   $null = [DateTime]::ParseExact($issue8, "yyyyMMdd", [Globalization.CultureInfo]::InvariantCulture)
 
-  # 기준 경로 정의 (create.ps1 위치의 상위 폴더 -> _resources)
+  # 기준 경로 정의 (create.ps1 위치의 상위 폴더 -> assets)
   $automationRoot    = Split-Path $PSScriptRoot -Parent
-  $resourcesDir      = Join-Path $automationRoot "_resources"
+  $assetsDir         = Join-Path $automationRoot "assets"
   $imagesDir         = Join-Path $resolvedOutput "images"
   $inputDir          = Join-Path $issue8Dir "input"
 
@@ -103,17 +108,22 @@ try {
     "bg.png", "banner_01.png", "banner_02.png", "banner_03.png",
     "우측배너.png", "newsletter_${issue8}.png"
   )
-  $htmlFiles = @("vdi_${issue8}.html", "mutu24_${issue8}.html")
 
-  # 1. _resources 폴더에서 썸네일 경로 탐색 (복사 없이 경로만 반환)
-  $sourceThumbPath = Find-ThumbnailInResources -ResourcesDir $resourcesDir -Issue8 $issue8
+  $htmlFiles = @(
+    "vdi_${issue8}.html",
+    "mutu24_${issue8}.html"
+  )
+
+  # 1. assets 폴더 및 모든 하위 폴더에서 썸네일 탐색
+  # 원본 파일은 복사하거나 이동하지 않고 경로만 반환
+  $sourceThumbPath = Find-ThumbnailInAssets -AssetsDir $assetsDir -Issue8 $issue8
 
   # 2. 폴더별 필수 파일 일괄 검증
   Assert-FilesExist -BaseDir $inputDir       -FileNames @($kakaoTemplateName) -LocationLabel "input 폴더"
   Assert-FilesExist -BaseDir $imagesDir      -FileNames $imageFiles           -LocationLabel "output\images 폴더"
   Assert-FilesExist -BaseDir $resolvedOutput -FileNames $htmlFiles            -LocationLabel "output 폴더"
 
-  # 3. ZIP 압축 엔트리 매핑 (Source 실제 경로 -> EntryName ZIP 내부 경로 및 이름)
+  # 3. ZIP 압축 엔트리 매핑
   $zipEntries = @(
     foreach ($img in $imageFiles) {
       @{ Source = (Join-Path $imagesDir $img); EntryName = "$zipImagesFolder/$img" }
@@ -121,7 +131,7 @@ try {
     foreach ($html in $htmlFiles) {
       @{ Source = (Join-Path $resolvedOutput $html); EntryName = $html }
     }
-    @{ Source = $sourceThumbPath;                         EntryName = $zipThumbEntryName }
+    @{ Source = $sourceThumbPath;                        EntryName = $zipThumbEntryName }
     @{ Source = (Join-Path $inputDir $kakaoTemplateName); EntryName = $zipTemplateEntryName }
   )
 
@@ -131,6 +141,7 @@ try {
 
   Write-Host "[성공] 반출용 ZIP 파일이 생성되었습니다: $zipPath" -ForegroundColor Cyan
   exit 0
+
 } catch {
   Write-Host "`n[오류 발생] $($_.Exception.Message)`n" -ForegroundColor Red
   exit 1
